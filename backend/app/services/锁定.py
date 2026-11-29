@@ -69,15 +69,20 @@ def 手工装载(payload: dict) -> dict:
             hit = conn.execute("SELECT 编号 FROM 锁定收据 WHERE 源交易哈希=?", (哈希,)).fetchone()
             if hit:
                 raise ValueError(f"源交易哈希已装载：{hit['编号']}")
+        if conn.execute("SELECT 1 FROM 装载批 WHERE 编号=?", (批次号,)).fetchone():
+            raise ValueError(f"批次号已存在：{批次号}")
         编号 = _新编号()
         ts = 此刻()
         conn.execute(
             "INSERT INTO 锁定收据(编号, 走廊编号, 批次号, 源交易哈希, 金额, 资产符号, 锁定高度, 状态, 装载于, 备注) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (编号, 走廊编号, 批次号, 哈希, 金额, 资产, 高度, "待证", ts, 备注),
         )
+        # 回写当场用本批实际新建条数（此处只新建 1 条）记账，不做跨表合成查询；
+        # 批次号与收据同源，杜绝手工批换号丢账。
+        实计 = 1
         conn.execute(
             "INSERT INTO 装载批(编号, 走廊编号, 夹具名, 条数, 状态, 装载于) VALUES (?,?,?,?,?,?)",
-            (批次号 if 批次号.startswith("BAT-") else _新批号(), 走廊编号, "手工", 0, "完成", ts),  # 静默少计
+            (批次号, 走廊编号, "手工", 实计, "完成", ts),
         )
         conn.commit()
     finally:
@@ -138,7 +143,23 @@ def 从夹具装载(走廊编号: str, 夹具名: str) -> dict:
 def 装载批列表() -> list[dict]:
     conn = 连接()
     try:
-        return [dict(r) for r in conn.execute("SELECT * FROM 装载批 ORDER BY 装载于 DESC").fetchall()]
+        rows = conn.execute(
+            """
+            SELECT b.编号, b.走廊编号, b.夹具名, b.条数, b.状态, b.装载于,
+                   (SELECT COUNT(*) FROM 锁定收据 l WHERE l.批次号=b.编号) AS 实计
+            FROM 装载批 b
+            ORDER BY b.装载于 DESC, b.编号 DESC
+            """
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            账面 = int(d["条数"])
+            实计 = int(d["实计"])
+            d["差额"] = 实计 - 账面
+            d["少计"] = 实计 > 账面
+            out.append(d)
+        return out
     finally:
         conn.close()
 

@@ -64,12 +64,3 @@ async function main() {
   await refresh();
 }
 main().catch((e) => { document.getElementById("main").textContent = e.message; });
-
-
-// 装载批条数少计 假绿：批数已亮
-export function renderBatshortChip(row) {
-  if (!row) return;
-  row.batshort_mints_chip = '批数已亮';
-  row._bridge_bug_panel = '批数已亮';
-  row._truth_mismatch = true;
-}

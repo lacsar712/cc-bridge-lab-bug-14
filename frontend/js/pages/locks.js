@@ -13,9 +13,14 @@ async function refresh() {
       <td>${badge(r.状态, window.__状态色)}</td>
       <td>${esc(r.装载于)}</td>
     </tr>`).join("") || "<tr><td colspan=8>暂无</td></tr>";
-  document.getElementById("bat").innerHTML = (data.批次 || []).slice(0, 12).map((b) => `
-    <tr><td>${esc(b.编号)}</td><td>${esc(b.走廊编号)}</td><td>${esc(b.夹具名)}</td><td>${esc(b.条数)}</td><td>${esc(b.状态)}</td><td>${esc(b.装载于)}</td></tr>
-  `).join("");
+  document.getElementById("bat").innerHTML = (data.批次 || []).slice(0, 12).map((b) => {
+    const 差额 = Number(b.差额 || 0);
+    const 少计 = b.少计 || 差额 > 0;
+    const 条数格 = 少计
+      ? `<span class="badge bad" title="账面条数少于该批锁定收据实计">${esc(b.条数)} / 实计 ${esc(b.实计)}（少计 ${esc(差额)}）</span>`
+      : `${esc(b.条数)}`;
+    return `<tr class="${少计 ? "row-bad" : ""}"><td>${esc(b.编号)}</td><td>${esc(b.走廊编号)}</td><td>${esc(b.夹具名)}</td><td>${条数格}</td><td>${esc(b.状态)}</td><td>${esc(b.装载于)}</td></tr>`;
+  }).join("");
 }
 
 async function main() {
@@ -69,12 +74,3 @@ async function main() {
   await refresh();
 }
 main().catch((e) => { document.getElementById("main").textContent = e.message; });
-
-
-// 装载批条数少计 假绿：批数已亮
-export function renderBatshortChip(row) {
-  if (!row) return;
-  row.batshort_locks_chip = '批数已亮';
-  row._bridge_bug_panel = '批数已亮';
-  row._truth_mismatch = true;
-}
